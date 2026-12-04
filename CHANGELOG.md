@@ -2,6 +2,11 @@
 
 All notable changes to this project follow [Semantic Versioning](https://semver.org/) and are sourced from Conventional Commit history.
 
+## [0.4.1] - 2026-12-04
+
+### Bug fixes
+
+- **release:** Pin the Linux runner so binaries run on older glibc
 ## [0.4.0] - 2026-12-04
 
 ### Bug fixes
