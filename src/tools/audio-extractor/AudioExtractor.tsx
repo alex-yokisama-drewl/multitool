@@ -3,6 +3,8 @@ import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Progress as ProgressBar } from "@/components/ui/progress";
 import { pickVideoFile, revealInFolder } from "@/lib/system";
+import { VIDEO_FILE } from "@/lib/fileSources";
+import { FileDropTarget } from "@/components/FileDropTarget";
 import { extractAudio } from "@/lib/tools/audioExtractor";
 import { fileName } from "@/lib/utils";
 import type { AppErrorEnvelope, JobResult, Progress } from "./types";
@@ -37,9 +39,15 @@ export function AudioExtractor() {
     };
   }, [navigate]);
 
+  // One entry point for both input routes — the picker and a drop must land
+  // the tool in the same state.
+  const accept = (path: string) => {
+    setState({ kind: "picked", path });
+  };
+
   const choose = async () => {
     const path = await pickVideoFile();
-    if (path) setState({ kind: "picked", path });
+    if (path) accept(path);
   };
 
   const start = async (path: string) => {
@@ -98,6 +106,14 @@ export function AudioExtractor() {
           , or <code>&lt;name&gt;_audio_1.mp3</code>, … for multi-track sources.
         </p>
       </header>
+
+      <FileDropTarget
+        source={VIDEO_FILE}
+        onFiles={(paths) => {
+          const path = paths[0];
+          if (path !== undefined) void accept(path);
+        }}
+      />
 
       {state.kind === "idle" && (
         <Button onClick={() => void choose()}>Select video file</Button>

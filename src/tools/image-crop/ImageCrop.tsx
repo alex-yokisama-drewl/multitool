@@ -15,6 +15,8 @@ import { fileName } from "@/lib/utils";
 import { CropFrame } from "./CropFrame";
 import { fullFrame, withHeight, withWidth, withX, withY } from "./cropGeometry";
 import type { AppErrorEnvelope, CropRect, JobResult } from "./types";
+import { RASTER_IMAGE } from "@/lib/fileSources";
+import { FileDropTarget } from "@/components/FileDropTarget";
 
 // Rust → TS state machine. One image at a time, so no skip lane — a failed
 // crop becomes the rejected `cropImage` promise and routes through the
@@ -58,9 +60,9 @@ export function ImageCrop() {
     };
   }, [navigate]);
 
-  const pick = async () => {
-    const picked = await pickRasterImage();
-    if (!picked) return;
+  // One entry point for both input routes — the picker and a drop must put
+  // the tool through the same preparation.
+  const accept = async (picked: string) => {
     try {
       await allowMediaPreview([picked]);
     } catch {
@@ -70,6 +72,11 @@ export function ImageCrop() {
     setDims(null);
     setLockedRatio(null);
     setState({ kind: "picked", path: picked });
+  };
+
+  const pick = async () => {
+    const picked = await pickRasterImage();
+    if (picked) await accept(picked);
   };
 
   // Image finished loading → capture natural dims and reset the frame to
@@ -120,6 +127,14 @@ export function ImageCrop() {
           <code>{"{stem}_cropped.{ext}"}</code>.
         </p>
       </header>
+
+      <FileDropTarget
+        source={RASTER_IMAGE}
+        onFiles={(paths) => {
+          const path = paths[0];
+          if (path !== undefined) void accept(path);
+        }}
+      />
 
       {state.kind === "idle" && (
         <div className="space-y-3">

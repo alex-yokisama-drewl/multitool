@@ -61,6 +61,10 @@ function drop(paths: string[]) {
 }
 
 beforeEach(() => {
+  // The hook skips registration when Tauri's globals are absent (see the
+  // guard in fileDrop.ts). These tests are the "running under Tauri" case,
+  // so stand the marker up; the webview module itself is mocked above.
+  vi.stubGlobal("__TAURI_INTERNALS__", {});
   mocks.rememberDirectory.mockReset();
   unlisten.mockReset();
   mocks.onDragDropEvent.mockReset().mockImplementation((handler: unknown) => {
@@ -173,6 +177,17 @@ describe("useFileDrop", () => {
     drop(["/a/one.mp4"]);
 
     expect(screen.getByTestId("over")).toHaveTextContent("false");
+  });
+
+  it("registers nothing when Tauri's globals are absent", async () => {
+    // jsdom, a plain browser, anything outside the app shell. Dropping is an
+    // OS facility, so having none there is correct — and registering anyway
+    // throws inside a passive effect, which surfaces as a crash in whichever
+    // tool happens to be on screen.
+    vi.unstubAllGlobals();
+    await mount(MANY, vi.fn());
+
+    expect(mocks.onDragDropEvent).not.toHaveBeenCalled();
   });
 
   it("unregisters the OS listener on unmount", async () => {

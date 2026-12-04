@@ -6,6 +6,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { pickPdfFile, revealInFolder } from "@/lib/system";
+import { PDF_FILE } from "@/lib/fileSources";
+import { FileDropTarget } from "@/components/FileDropTarget";
 import { convertPdfToImages } from "@/lib/tools/pdfToImages";
 import { DPI_DEFAULT, DPI_MAX, DPI_MIN, prefs } from "./prefs";
 import type { AppErrorEnvelope, Format, JobResult, Progress } from "./types";
@@ -38,9 +40,16 @@ export function PdfToImages() {
     };
   }, [navigate]);
 
+  // One entry point for both input routes — the picker and a drop must land
+  // the tool in the same state.
+  const acceptFiles = (paths: string[]) => {
+    const path = paths[0];
+    if (path !== undefined) setState({ kind: "picked", path });
+  };
+
   const choosePdf = async () => {
     const path = await pickPdfFile();
-    if (path) setState({ kind: "picked", path });
+    if (path) acceptFiles([path]);
   };
 
   const startConvert = async (path: string) => {
@@ -86,6 +95,8 @@ export function PdfToImages() {
           Render each page of a PDF as a PNG or JPEG into a sibling folder.
         </p>
       </header>
+
+      <FileDropTarget source={PDF_FILE} onFiles={acceptFiles} />
 
       {state.kind === "idle" && (
         <Button onClick={() => void choosePdf()}>Choose PDF</Button>

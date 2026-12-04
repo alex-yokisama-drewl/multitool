@@ -17,6 +17,8 @@ import { playbackPrefs } from "@/lib/playbackPrefs";
 import { fileName } from "@/lib/utils";
 import { VideoScrubber } from "./VideoScrubber";
 import type { AppErrorEnvelope, JobResult, Opts } from "./types";
+import { VIDEO_FILE } from "@/lib/fileSources";
+import { FileDropTarget } from "@/components/FileDropTarget";
 
 // Rust → TS state machine. Only one file at a time, so a per-file failure
 // becomes the rejected `trimVideo` promise and routes through the
@@ -102,20 +104,23 @@ export function VideoTrimmer() {
     setPlaying(false);
   };
 
-  const pick = async () => {
+  // One entry point for both input routes — the picker and a drop must put
+  // the tool through the same preparation. `stopPlayback` / `teardownPreview`
+  // also run before the dialog opens, so clicking Pick tears the old preview
+  // down immediately; both are idempotent, so running them again costs
+  // nothing.
+  const accept = async (picked: string) => {
     stopPlayback();
     teardownPreview();
-    const picked = await pickVideoFile();
-    if (!picked) return;
     setState({ kind: "loading", path: picked });
     try {
       const { duration_ms } = await probeVideoDuration(picked);
 
-      // Always transcode a small WebM preview proxy. We can't point the
-      // <video> at the source's asset URL directly — WebKitGTK's media
-      // pipeline won't load a custom protocol scheme — so we fetch the
-      // proxy bytes and play them from an object URL, which every WebView
-      // accepts. The trim itself still targets the original file.
+      // Always transcode a small WebM preview proxy: WebKitGTK decodes
+      // H.264/AAC only with proprietary gstreamer plugins that often aren't
+      // installed. The proxy is served over the loopback preview server and
+      // played by URL — see DECISIONS → "Video preview streams over a
+      // loopback HTTP server". The trim itself still targets the original.
       const controller = new AbortController();
       abortRef.current = controller;
       setState({ kind: "preparing", path: picked, fraction: 0 });
@@ -159,6 +164,13 @@ export function VideoTrimmer() {
     } finally {
       abortRef.current = null;
     }
+  };
+
+  const pick = async () => {
+    stopPlayback();
+    teardownPreview();
+    const picked = await pickVideoFile();
+    if (picked) await accept(picked);
   };
 
   const upperBound = (): number =>
@@ -292,6 +304,14 @@ export function VideoTrimmer() {
           <code>{"{stem}_trimmed.{ext}"}</code>.
         </p>
       </header>
+
+      <FileDropTarget
+        source={VIDEO_FILE}
+        onFiles={(paths) => {
+          const path = paths[0];
+          if (path !== undefined) void accept(path);
+        }}
+      />
 
       {state.kind === "idle" && (
         <div className="space-y-3">
