@@ -17,6 +17,8 @@ import {
 import { convertImageFormat } from "@/lib/tools/imageFormatConverter";
 import { prefs, type SvgSizeMode } from "./prefs";
 import { fileName } from "@/lib/utils";
+import { CONVERTIBLE_IMAGES } from "@/lib/fileSources";
+import { FileDropTarget } from "@/components/FileDropTarget";
 import type {
   AlphaHandling,
   AppErrorEnvelope,
@@ -91,15 +93,20 @@ export function ImageFormatConverter() {
   // secondary "Select different images" button is a discard-and-repick,
   // not an append. Cancelling the picker (null) leaves the current batch
   // untouched — useful if the user opened the dialog by mistake.
-  const pickImages = async () => {
-    const picked = await pickConvertibleImages();
-    if (!picked) return;
+  // One entry point for both input routes — the picker and a drop must stage
+  // the batch identically.
+  const accept = async (picked: string[]) => {
     // Grant per-path asset-protocol scope so `convertFileSrc(path)` in
     // the staging grid can resolve the URL. See DECISIONS → "Asset
     // protocol scope: dynamic per-pick". The Rust side re-validates
     // the extension set, so a renamed file fails closed.
     await allowMediaPreview(picked);
     setState({ kind: "staging", paths: picked });
+  };
+
+  const pickImages = async () => {
+    const picked = await pickConvertibleImages();
+    if (picked) await accept(picked);
   };
 
   const removePath = (path: string) => {
@@ -186,6 +193,11 @@ export function ImageFormatConverter() {
           TIFF.
         </p>
       </header>
+
+      <FileDropTarget
+        source={CONVERTIBLE_IMAGES}
+        onFiles={(paths) => void accept(paths)}
+      />
 
       {state.kind === "idle" && (
         <Button onClick={() => void pickImages()}>Select images</Button>

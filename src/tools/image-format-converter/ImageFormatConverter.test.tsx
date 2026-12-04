@@ -29,6 +29,11 @@ vi.mock("@/lib/system", () => ({
 }));
 vi.mock("@/lib/imageFormats", () => ({
   getRasterFormats: getRasterFormatsMock,
+  // Pulled in transitively: the drop target imports `@/lib/fileSources`,
+  // whose `RASTER_IMAGE` reads its extension list from here. This tool uses
+  // `CONVERTIBLE_IMAGES`, so nothing ever calls it — the module just has to
+  // export it.
+  rasterImageExtensions: () => Promise.resolve(["png", "jpg"]),
 }));
 
 // Mirrors the backend's supported_raster_formats descriptors — the target

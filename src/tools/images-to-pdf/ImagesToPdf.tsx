@@ -30,6 +30,8 @@ import { convertImagesToPdf } from "@/lib/tools/imagesToPdf";
 import { prefs } from "./prefs";
 import { fileName, fileStem } from "@/lib/utils";
 import type { AppErrorEnvelope, JobResult, PageSize, Progress } from "./types";
+import { IMAGE_FILES } from "@/lib/fileSources";
+import { FileDropTarget } from "@/components/FileDropTarget";
 
 // View state mirrors the brief's state machine:
 //   idle → staging ⇄ (add-more | remove | reorder | error) → running → done
@@ -157,9 +159,10 @@ export function ImagesToPdf() {
     }),
   );
 
-  const addImages = async () => {
-    const picked = await pickImageFiles();
-    if (!picked) return;
+  // One entry point for both input routes — the picker and a drop must stage
+  // the batch identically. Note this one *appends* where the
+  // converters replace, matching its own picker.
+  const accept = async (picked: string[]) => {
     // Grant per-path asset-protocol scope so `convertFileSrc(path)` in
     // ThumbCard can resolve the URL. See DECISIONS → "Asset protocol
     // scope: dynamic per-pick".
@@ -172,6 +175,11 @@ export function ImagesToPdf() {
       // Clear any prior error on a fresh pick — the user is moving forward.
       return { kind: "staging", items: sortByFilename(merged) };
     });
+  };
+
+  const addImages = async () => {
+    const picked = await pickImageFiles();
+    if (picked) await accept(picked);
   };
 
   const removeItem = (id: string) => {
@@ -245,6 +253,11 @@ export function ImagesToPdf() {
           Assemble images into a single PDF, one image per page.
         </p>
       </header>
+
+      <FileDropTarget
+        source={IMAGE_FILES}
+        onFiles={(paths) => void accept(paths)}
+      />
 
       {state.kind === "idle" && (
         <Button onClick={() => void addImages()}>Add images</Button>

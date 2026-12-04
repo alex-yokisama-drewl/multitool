@@ -68,7 +68,7 @@ alternative, rejected as less forgiving than the situation warrants.
 | --- | --- | --- |
 | 1 | `fileSources.ts`: name the per-picker `FileSource` triples, pickers consume them | done `298fb89` |
 | 2 | `src/lib/fileDrop.ts` + unit tests | done `2147afc` |
-| 3 | Wire the single-input tools | done — SHA below |
+| 3 | Wire the single-input tools | done `1d05d04` |
 | 4 | Wire the staging tools | pending |
 | 5 | e2e happy path + docs (DECISIONS entry, drop BACKLOG item, drop this doc) | pending |
 

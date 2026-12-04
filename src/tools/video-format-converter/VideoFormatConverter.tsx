@@ -8,6 +8,8 @@ import { pickVideoFiles, revealInFolder } from "@/lib/system";
 import { convertVideoFormat } from "@/lib/tools/videoFormatConverter";
 import { prefs } from "./prefs";
 import { fileName } from "@/lib/utils";
+import { VIDEO_FILES } from "@/lib/fileSources";
+import { FileDropTarget } from "@/components/FileDropTarget";
 import type {
   AppErrorEnvelope,
   JobResult,
@@ -56,10 +58,15 @@ export function VideoFormatConverter() {
 
   // Each picker confirmation REPLACES the staged list (no append).
   // Cancelling the picker (null) leaves the current batch untouched.
+  // One entry point for both input routes — the picker and a drop must stage
+  // the batch identically.
+  const accept = (picked: string[]) => {
+    setState({ kind: "staging", paths: picked });
+  };
+
   const pickVideos = async () => {
     const picked = await pickVideoFiles();
-    if (!picked) return;
-    setState({ kind: "staging", paths: picked });
+    if (picked) accept(picked);
   };
 
   const removePath = (path: string) => {
@@ -132,6 +139,11 @@ export function VideoFormatConverter() {
           Opus), or Matroska (stream copy).
         </p>
       </header>
+
+      <FileDropTarget
+        source={VIDEO_FILES}
+        onFiles={(paths) => void accept(paths)}
+      />
 
       {state.kind === "idle" && (
         <Button onClick={() => void pickVideos()}>Select video files</Button>
