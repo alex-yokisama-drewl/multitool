@@ -43,5 +43,11 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync"] }
 tokio-util = "0.7"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+# Loopback-only HTTP server for video previews. WebKitGTK's media pipeline
+# takes http(s) and blob: and nothing else, and blobs break above ~2.4MB —
+# see DECISIONS -> "Video preview streams over a loopback HTTP server".
+# Same crate tauri-plugin-localhost builds on; a blocking server on its own
+# thread, so tokio needs no extra features.
+tiny_http = "0.12"
 tauri-plugin-dialog = "2.7.1"
 tauri-plugin-opener = "2.5.4"
