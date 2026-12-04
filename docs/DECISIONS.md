@@ -6,6 +6,26 @@ Choices, caveats, and recipes that affect future work — patterns we must keep 
 
 ---
 
+## Drag-and-drop is per tool screen, and drops aren't filtered
+
+Files can be dropped onto any tool screen as an alternative to its picker. [`useFileDrop`](../src/lib/fileDrop.ts) wraps Tauri's webview drag-drop event; [`FileDropTarget`](../src/components/FileDropTarget.tsx) pairs it with the overlay and renders in each tool.
+
+**Not on the dashboard.** A dropped PNG is valid input for resize, crop, compress, format-convert and images-to-PDF, so a dashboard drop would need a rule for choosing between them — routing by extension is wrong often enough to annoy, and a chooser is more UI than the affordance is worth. You pick a tool first, then drop. Nothing enforces this: the listener is registered by the mounted tool, and the dashboard registers none.
+
+**Drops are not filtered by extension, deliberately.** Picker filters are advisory — the OS dialog offers "All files" and Rust re-validates by attempting a decode — so a user can already hand any file to any tool. Gating the drop would make the two input routes disagree about the same file, and the tool's own decode error is a better answer than a second, different rejection rule. This is also why the overlay names no file type: promising "drop a video file" would describe a rule nothing enforces. **If you add a gate here, change the picker to match.**
+
+**A single-input tool handed several files takes the first and says so**, naming the count and the file used. Refusing outright was the alternative, rejected as less forgiving than the situation warrants; taking one silently is the kind of surprise ruled out elsewhere (see the output-naming rules in ARCHITECTURE §3.3).
+
+Each tool splits its pick handler in two: `accept` holds everything that happens to the paths, `pick` is only the dialog in front of it. **Both routes go through `accept`**, which is what stops them drifting — including per-tool semantics like replace-vs-append, where a drop follows that tool's own picker rather than inventing a rule. Where the handler had a prelude that silences playback or tears down a preview, it stays in `pick` too so clicking gives immediate feedback while the dialog is open; those preludes are idempotent.
+
+**The hook no-ops when Tauri's globals are absent.** `getCurrentWebview()` throws without them and the throw lands inside a passive effect, so in jsdom it surfaced as every test of whichever tool was on screen failing, with nothing pointing at dropping. Dropping is an OS facility, so having none outside Tauri is correct — and it spares every component test, present and future, from mocking the seam.
+
+The per-tool input shapes that both routes share live in [`src/lib/fileSources.ts`](../src/lib/fileSources.ts), outside `system.ts` on purpose: that module is swapped for a mock under Playwright, so anything a tool imports from it must be re-declared in the mock, which would recreate the drift the sources exist to prevent. **Importing it pulls `rasterImageExtensions` in transitively**, so a component test mocking `@/lib/imageFormats` must export it even when its tool uses a different source.
+
+**The OS integration is only reachable by hand.** E2E swaps the drop seam and unit tests mock Tauri, so both pass even if real dragging is broken. Smoke it in `pnpm tauri dev`.
+
+---
+
 ## `pnpm tauri dev` needs a de-snapped environment under the VS Code snap
 
 A terminal inside the VS Code **snap** (`SNAP_NAME=code`) exports GTK and GIO module paths that point into the snap's own runtime. Those modules link against core20's glibc, so the loader pulls `/snap/core20/current/lib/x86_64-linux-gnu/libpthread.so.0` alongside the system glibc and the app dies before it draws a frame:
