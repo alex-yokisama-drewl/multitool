@@ -11,6 +11,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { rasterImageExtensions } from "./imageFormats";
 import {
+  ancestorsOf,
   directoryCandidates,
   rememberDirectory,
   type PickerKind,
@@ -55,15 +56,26 @@ interface Filter {
 }
 
 /**
- * First remembered directory for `kind` that still exists, or `undefined`
- * to let the OS choose.
+ * Where the dialog for `kind` should open, or `undefined` to let the OS
+ * choose.
  *
  * The existence check matters: removable drives get unplugged and folders
  * get deleted between sessions, and a dialog pointed at a vanished path
  * behaves differently on every platform.
+ *
+ * Every remembered directory is tried as-is before any of them is climbed,
+ * so a surviving second choice beats an ancestor of the first. Only once
+ * they have all vanished does the best candidate's nearest surviving
+ * ancestor stand in — see `ancestorsOf` for why that beats `undefined`.
  */
 async function defaultPathFor(kind: PickerKind): Promise<string | undefined> {
-  for (const dir of directoryCandidates(kind)) {
+  const candidates = directoryCandidates(kind);
+  for (const dir of candidates) {
+    if (await invoke<boolean>("directory_exists", { path: dir })) return dir;
+  }
+  const best = candidates[0];
+  if (best === undefined) return undefined;
+  for (const dir of ancestorsOf(best)) {
     if (await invoke<boolean>("directory_exists", { path: dir })) return dir;
   }
   return undefined;
