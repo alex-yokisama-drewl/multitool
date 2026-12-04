@@ -33,6 +33,9 @@ vi.mock("@/lib/system", () => ({
 }));
 vi.mock("@/lib/imageFormats", () => ({
   getRasterFormats: getRasterFormatsMock,
+  // `RASTER_IMAGE` in `@/lib/fileSources` reads its extension list from here,
+  // and the drop target pulls that source in. Only the picker ever calls it.
+  rasterImageExtensions: () => Promise.resolve(["png", "jpg"]),
 }));
 
 import { hydratePrefs } from "@/lib/prefs";

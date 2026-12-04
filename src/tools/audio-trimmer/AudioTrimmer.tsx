@@ -16,6 +16,8 @@ import { prefs } from "./prefs";
 import { fileName } from "@/lib/utils";
 import { Waveform } from "./Waveform";
 import type { AppErrorEnvelope, JobResult, Opts } from "./types";
+import { AUDIO_FILE } from "@/lib/fileSources";
+import { FileDropTarget } from "@/components/FileDropTarget";
 
 // Fade duration applied when the user checks "Fade in" / "Fade out".
 // Per the working doc: a single fixed value rather than a configurable
@@ -78,10 +80,12 @@ export function AudioTrimmer() {
     setPreviewing(false);
   };
 
-  const pick = async () => {
+  // One entry point for both input routes — the picker and a drop must put
+  // the tool through the same preparation. `stopPreview` also runs before the
+  // dialog opens, so clicking Choose silences playback immediately; it is
+  // idempotent, so running it again here costs nothing.
+  const accept = async (picked: string) => {
     stopPreview();
-    const picked = await pickAudioFile();
-    if (!picked) return;
     setState({ kind: "loading", path: picked });
     try {
       await allowMediaPreview([picked]);
@@ -100,6 +104,12 @@ export function AudioTrimmer() {
             };
       setState({ kind: "idle", error: envelope });
     }
+  };
+
+  const pick = async () => {
+    stopPreview();
+    const picked = await pickAudioFile();
+    if (picked) await accept(picked);
   };
 
   const togglePreview = () => {
@@ -212,6 +222,14 @@ export function AudioTrimmer() {
           lands next to the input as <code>{"{stem}_trimmed.{ext}"}</code>.
         </p>
       </header>
+
+      <FileDropTarget
+        source={AUDIO_FILE}
+        onFiles={(paths) => {
+          const path = paths[0];
+          if (path !== undefined) void accept(path);
+        }}
+      />
 
       {state.kind === "idle" && (
         <div className="space-y-3">

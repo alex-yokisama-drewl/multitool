@@ -67,8 +67,8 @@ alternative, rejected as less forgiving than the situation warrants.
 | # | Scope | State |
 | --- | --- | --- |
 | 1 | `fileSources.ts`: name the per-picker `FileSource` triples, pickers consume them | done `298fb89` |
-| 2 | `src/lib/fileDrop.ts` + unit tests | done — SHA below |
-| 3 | Wire the single-input tools | pending |
+| 2 | `src/lib/fileDrop.ts` + unit tests | done `2147afc` |
+| 3 | Wire the single-input tools | done — SHA below |
 | 4 | Wire the staging tools | pending |
 | 5 | e2e happy path + docs (DECISIONS entry, drop BACKLOG item, drop this doc) | pending |
 
@@ -91,6 +91,16 @@ alternative, rejected as less forgiving than the situation warrants.
   the one case that would have forced it — `rasterImageExtensions()` is
   resolved from Rust, so an extension gate would have made the drop handler
   async for every tool.
+
+- **`getCurrentWebview()` throws without Tauri's globals**, and the throw
+  lands in a passive effect, so it surfaced as all eight PDF→Images tests
+  failing rather than as anything to do with dropping. The hook now skips
+  registration when `__TAURI_INTERNALS__` is absent — correct on its own terms
+  (dropping is an OS facility) and it spared twelve component tests, plus
+  every future tool's, from needing a mock. Its own suite stubs the marker.
+- `src/lib/fileSources.ts` being imported by tools surfaced an incomplete
+  `@/lib/imageFormats` mock in the Image Resize test — `RASTER_IMAGE` reads
+  its list from there.
 
 ## Open
 

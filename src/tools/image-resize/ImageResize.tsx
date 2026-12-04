@@ -18,6 +18,8 @@ import { resizeImage } from "@/lib/tools/imageResize";
 import { prefs } from "./prefs";
 import { fileName } from "@/lib/utils";
 import type { AppErrorEnvelope, Background, FitMode, JobResult } from "./types";
+import { RASTER_IMAGE } from "@/lib/fileSources";
+import { FileDropTarget } from "@/components/FileDropTarget";
 
 // Rust → TS state machine. One image at a time, so no skip lane — a
 // failed resize becomes the rejected `resizeImage` promise and routes
@@ -117,9 +119,9 @@ export function ImageResize() {
     defaultedBgForPath.current = pickedPath;
   }, [state, formats]);
 
-  const pick = async () => {
-    const picked = await pickRasterImage();
-    if (!picked) return;
+  // One entry point for both input routes — the picker and a drop must put
+  // the tool through the same preparation.
+  const accept = async (picked: string) => {
     try {
       await allowMediaPreview([picked]);
     } catch {
@@ -132,6 +134,11 @@ export function ImageResize() {
     setDims(null);
     setLockedRatio(null);
     setState({ kind: "picked", path: picked });
+  };
+
+  const pick = async () => {
+    const picked = await pickRasterImage();
+    if (picked) await accept(picked);
   };
 
   // Image finished loading → capture natural dims, populate inputs, and
@@ -211,6 +218,14 @@ export function ImageResize() {
           <code>{"{stem}_resized.{ext}"}</code>.
         </p>
       </header>
+
+      <FileDropTarget
+        source={RASTER_IMAGE}
+        onFiles={(paths) => {
+          const path = paths[0];
+          if (path !== undefined) void accept(path);
+        }}
+      />
 
       {state.kind === "idle" && (
         <div className="space-y-3">

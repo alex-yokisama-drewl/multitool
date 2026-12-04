@@ -60,6 +60,15 @@ export function useFileDrop(
   }, [onFiles, source]);
 
   useEffect(() => {
+    // `getCurrentWebview()` reads Tauri's injected globals and throws without
+    // them. That is every non-Tauri runtime: component tests in jsdom, and
+    // anything rendering the tool outside the app shell. Dropping is an OS
+    // facility, so having none there is correct rather than a failure — and
+    // without this guard the throw lands inside a passive effect, which
+    // surfaces as an unrelated-looking crash in whichever tool is on screen.
+    // Playwright doesn't rely on this: it swaps the whole module.
+    if (!("__TAURI_INTERNALS__" in window)) return undefined;
+
     let unlisten: (() => void) | undefined;
     let cancelled = false;
 

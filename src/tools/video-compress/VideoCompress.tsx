@@ -20,6 +20,8 @@ import { playbackPrefs } from "@/lib/playbackPrefs";
 import { prefs } from "./prefs";
 import { fileName } from "@/lib/utils";
 import type { AppErrorEnvelope, JobResult, Opts } from "./types";
+import { VIDEO_FILE } from "@/lib/fileSources";
+import { FileDropTarget } from "@/components/FileDropTarget";
 
 // Same Rust → TS state machine as the trimmer minus the trim-window
 // inputs. `preparing` is the proxy-transcode phase the user sees a
@@ -109,11 +111,14 @@ export function VideoCompress() {
     setPlaying(false);
   };
 
-  const pick = async () => {
+  // One entry point for both input routes — the picker and a drop must put
+  // the tool through the same preparation. `stopPlayback` / `teardownPreview`
+  // also run before the dialog opens, so clicking Pick tears the old preview
+  // down immediately; both are idempotent, so running them again costs
+  // nothing.
+  const accept = async (picked: string) => {
     stopPlayback();
     teardownPreview();
-    const picked = await pickVideoFile();
-    if (!picked) return;
     setState({ kind: "loading", path: picked });
     try {
       const { duration_ms } = await probeVideoDuration(picked);
@@ -157,6 +162,13 @@ export function VideoCompress() {
     } finally {
       abortRef.current = null;
     }
+  };
+
+  const pick = async () => {
+    stopPlayback();
+    teardownPreview();
+    const picked = await pickVideoFile();
+    if (picked) await accept(picked);
   };
 
   const seekTo = (ms: number) => {
@@ -251,6 +263,14 @@ export function VideoCompress() {
           input as <code>{"{stem}_compressed.{ext}"}</code>.
         </p>
       </header>
+
+      <FileDropTarget
+        source={VIDEO_FILE}
+        onFiles={(paths) => {
+          const path = paths[0];
+          if (path !== undefined) void accept(path);
+        }}
+      />
 
       {state.kind === "idle" && (
         <div className="space-y-3">
