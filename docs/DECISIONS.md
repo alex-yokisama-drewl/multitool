@@ -141,6 +141,45 @@ CI cleared all three runners (Linux / macOS / Windows) on the first push — `li
 
 ---
 
+## Video preview streams over a loopback HTTP server
+
+The Video Trimmer and Video Compress previews point `<video>` at a URL served by [`src-tauri/src/preview_server.rs`](../src-tauri/src/preview_server.rs) on `127.0.0.1`. They used to `fetch` the proxy and play it from `URL.createObjectURL(blob)`; that silently breaks on anything but a short clip.
+
+**The failure.** Above roughly **2.4 MB of blob**, WebKitGTK fires a premature end-of-stream: playback runs for about half a second, then `currentTime` jumps to the exact duration and pauses. Everything upstream looks healthy — the proxy is valid, the fetch returns every byte, `duration` and `seekable` are correct and `readyState` is 4 — which is what makes it so confusing to debug. Measured on a 1920×1080 30fps OBS capture:
+
+| Proxy | Size | Duration | Playback |
+| --- | --- | --- | --- |
+| 854px crf50 | 1.07 MB | 125.4s | plays |
+| 854px crf34 | 1.92 MB | 125.4s | plays |
+| 854px crf30 | 2.23 MB | 125.4s | plays |
+| 854px crf26 | 2.57 MB | 125.4s | jumps to end |
+| 1280px crf32 (shipped recipe) | 3.63 MB | 125.4s | jumps to end |
+| 1280px crf8, 30s source | 4.02 MB | 30.0s | jumps to end |
+
+**Size decides it, not duration** — a long small proxy plays, a short large one doesn't. So "the trimmer breaks on long videos" is a coincidence of bitrate × length, and capping duration would not have helped.
+
+**Why a server and not something smaller.** Checked against real WebKitGTK 4.1, the same engine the app embeds:
+
+| Channel | Result |
+| --- | --- |
+| `<video src="asset://…">` | `MEDIA_ERR_SRC_NOT_SUPPORTED` |
+| `<video src="file://…">` | `MEDIA_ERR_SRC_NOT_SUPPORTED` |
+| `response.blob()` rather than `new Blob([arrayBuffer])` | same jump to end — a blob limit, not an ArrayBuffer artifact |
+| MediaSource Extensions | `isTypeSupported('video/webm; codecs="vp9,opus"')` is false; `addSourceBuffer` throws |
+| `http://127.0.0.1:PORT/…` with `Range` | plays continuously, seeks exactly |
+
+WebKitGTK's media pipeline takes `http(s)` and `blob:` and nothing else, so loopback HTTP is the only channel left that isn't size-capped. The alternative considered and rejected was a size-budgeted proxy: the budget is shared with audio, so past roughly half an hour the audio alone exceeds any safe cap and long videos stay broken.
+
+**The server is deliberately not a static-file server.** It binds `127.0.0.1` on an ephemeral port — never `0.0.0.0` — and serves only paths a tool has explicitly published, each keyed by the proxy's own job-UUID filename. An unknown token is a 404 before any filesystem call, and the resolved path is re-checked against the preview-proxy guard per request, so a leaked token still only yields a throwaway proxy in the temp dir. It starts lazily on the first proxy, so an app that never opens a video tool never opens a socket. Ranged responses are capped at 1 MiB each, mirroring Tauri's own asset protocol, so a long proxy is never read into memory whole.
+
+`tiny_http` is the one new dependency — the crate `tauri-plugin-localhost` builds on, blocking on its own thread, so tokio needs no extra features. Hand-rolling HTTP on a listening socket was the alternative and is the wrong trade.
+
+**This is the exception to "no runtime network calls"** in [CLAUDE.md](../CLAUDE.md), which that rule now scopes to outbound traffic. Nothing here leaves the machine.
+
+Pure request logic lives in [`multitool_core::preview`](../src-tauri/multitool-core/src/preview/) rather than the shell, because `cargo test` runs `-p multitool-core` only — a test in the shell crate would never run in CI.
+
+---
+
 ## Video Compress: single-slider quality, shared CRF range, stream-copy audio
 
 The Video Compress tool (commits `82d388c…3249fc8`) is the third video tool. Adding it consolidated everything previously trimmer-only — preview-proxy transcode, codec-mirror tables, per-codec CRF anchors — into a shared [`multitool_core::video`](../src-tauri/multitool-core/src/video/) module + an app-level [`src-tauri/src/preview_proxy.rs`](../src-tauri/src/preview_proxy.rs). What's worth pinning:
@@ -165,7 +204,7 @@ The Lorem Ipsum generator (commits `9465661…366abc5`) is the first **text** ca
 
 ---
 
-## Video Trimmer: frame-accurate codec-matched re-encode, always-on WebM preview proxy via blob URL
+## Video Trimmer: frame-accurate codec-matched re-encode, always-on WebM preview proxy
 
 The Video Trimmer (commits `b6c4422…`; engine re-cut to frame-accurate at `b3c6442…`) is the second video tool. It trims by a codec-matched **full re-encode**, and its preview is the load-bearing part — several decisions there cost real iteration and shouldn't be unwound:
 
@@ -173,11 +212,11 @@ The Video Trimmer (commits `b6c4422…`; engine re-cut to frame-accurate at `b3c
 - **Why not "smart cut" (partial re-encode of head/tail GOPs + middle stream-copy + concat).** It scores better on paper for quality + file size on long trims, but the implementation gap is real: head/tail segments need SPS/PPS exactly matching the source for the concat-demuxer splice to take `-c copy`, the splice is finicky across containers (mp4/mkv/mov differ), and the failure modes are subtle (audible glitches, A/V drift, codec rejection on playback). Speed doesn't matter for a learning-project trimmer and inputs are short, so a full re-encode at a perceptually-transparent CRF wins on implementation simplicity at a small quality cost. Revisit only if real usage shows the generation loss is unacceptable.
 - **AAC default 128k, not 192k.** Smoke #1 caught a 4× audio-bytes over-encode against a 44 kbps smartphone clip. 128k AAC is perceptually transparent for stereo music and well above speech requirements; further compression risks degrading low-bitrate phone-capture sources less than 192k did. AC3 stays at 192k (it's typically a surround/5.1 format where 192k is already on the low side; cutting further would degrade the mix). Source-bitrate mirroring was rejected because banners frequently omit it for opus / flac / vorbis and a per-codec default has fewer edge cases.
 - **Known v1 limitations (all in [BACKLOG.md](plans/BACKLOG.md) as follow-ups):** HDR sources round-trip as SDR-tagged (`-color_*` not mirrored); only `0:v:0` is mapped (rare multi-video-stream sources lose the extras); multi-audio sources keep all tracks but encode them all with the first track's codec.
-- **Preview always goes through a transcoded WebM proxy, played from a blob URL — never the source's asset URL.** Two hard constraints, learned by smoke-testing, drive this:
-  1. **WebKitGTK's `<video>` can't load Tauri's asset-protocol scheme at all** (its GStreamer pipeline rejects the custom scheme → `play()` throws `NotSupportedError`), regardless of codec. But `fetch()` on the asset URL works (same path the Audio Trimmer relies on). So the UI `fetch`es the proxy bytes and plays them from `URL.createObjectURL(blob)`.
+- **Preview always goes through a transcoded WebM proxy — never the source itself.** Two hard constraints, learned by smoke-testing, drive this:
+  1. **WebKitGTK's `<video>` can't load Tauri's asset-protocol scheme at all** (its GStreamer pipeline rejects the custom scheme → `play()` throws `NotSupportedError`), regardless of codec. `fetch()` on the asset URL does work, which is what the Audio Trimmer still relies on.
   2. **WebKitGTK decodes H.264/AAC only with proprietary gstreamer plugins** that often aren't installed. So the proxy is **VP9/Opus in WebM** (`-deadline realtime -cpu-used 8 -crf 32`, scaled ≤1280w) — open codecs it ships with. An mp4/H.264 proxy fails exactly where the fallback is needed.
 
-  Net: every pick transcodes a small WebM proxy ([`proxy.rs`](../src-tauri/multitool-core/src/video/proxy.rs)) to the OS temp dir, the frontend fetches+blobs it, and the trim still runs against the **original** file. Don't "optimize" this back to a native `<video src={assetUrl}>` — it'll work on Chromium/WebView2 and silently break on Linux.
+  Net: every pick transcodes a small WebM proxy ([`proxy.rs`](../src-tauri/multitool-core/src/video/proxy.rs)) to the OS temp dir, and the trim still runs against the **original** file. Don't "optimize" this back to a native `<video src={assetUrl}>` — it'll work on Chromium/WebView2 and silently break on Linux. How the proxy reaches the player is a separate decision, revised since: see "Video preview streams over a loopback HTTP server".
 - **Preview proxies are swept on tool mount, not just per-pick.** A hard app-close tears down the WebView without running React unmount cleanup, orphaning the in-flight proxy. `cleanup_stale_proxies` deletes every `multitool-preview-*.webm` in the temp dir (all throwaway) and runs when the tool mounts; per-pick/reset teardown handles the in-session case. Both `cleanup_*` commands are guarded to the temp dir + the `multitool-preview-` prefix so a stray IPC call can't unlink arbitrary files.
 - **Duration comes from a backend probe, not `<video>.duration`.** `probe_video_duration` (wrapping `ffmpeg::probe_duration_secs`) sizes the trim window up front — reliable regardless of what the WebView can decode.
 - **Player playback is clamped to the trim window.** No native `controls` (fullscreen/speed/download leak inconsistently across WebViews); a minimal bar (play/pause + seek + volume) plays only `[start, end]`. Time helpers `formatMs`/`parseMs` + the `TimeInput` component were hoisted to [`src/lib/time.ts`](../src/lib/time.ts) + [`src/components/TimeInput.tsx`](../src/components/TimeInput.tsx) (shared with the Audio Trimmer).

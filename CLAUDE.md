@@ -83,7 +83,9 @@ All `pnpm` commands run from the repo root; all `cargo` commands run from `src-t
 
 - Don't bump to `1.0.0` or propose a public release pipeline.
 - Don't add macOS signing/notarization work. macOS is a CI build target only.
-- Don't introduce telemetry, analytics, or any runtime network calls.
+- Don't introduce telemetry, analytics, or any **outbound** runtime network calls. Nothing may leave the machine.
+  The one loopback listener — the video preview server, bound to `127.0.0.1` on an ephemeral port — is covered in
+  [DECISIONS.md](docs/DECISIONS.md) → "Video preview streams over a loopback HTTP server". Adding another needs the same bar.
 - Don't write to disk silently. The output-naming and duplicate-handling rules in [ARCHITECTURE §3.3](docs/ARCHITECTURE.md#33-file-io-conventions) are not optional.
 - Don't edit shared files to add a tool — use the registry.
 - Don't skip pre-commit checks with `--no-verify`.
