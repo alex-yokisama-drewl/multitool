@@ -34,15 +34,39 @@ Every stored value is sanitized per field on read, falling back to the default r
 
 ## Directory memory is keyed by picker media kind
 
-The last-used directory is remembered per media kind — `pdf` / `image` / `audio` / `video` — in [`src/lib/lastDirectory.ts`](../src/lib/lastDirectory.ts), applied in [`src/lib/system.ts`](../src/lib/system.ts).
+The last-used directory is remembered per media kind in [`src/lib/lastDirectory.ts`](../src/lib/lastDirectory.ts), applied in [`src/lib/system.ts`](../src/lib/system.ts). `PickerKind` is what a picker's filter shows; `DirectorySlot` is what gets stored, and the two are not one-to-one — see the next heading.
 
 Not one global directory: pickers are extension-filtered, and that filter decides whether a remembered folder is any use. Reopening the video trimmer where PNGs were last picked shows an empty dialog — worse than no memory. Not per-tool either: within a media kind the directory is nearly always the same, and per-tool memory would make someone navigate to the same folder three times to crop, resize and compress one batch of photos.
 
 **The key is not `ToolCategory`.** Images → PDF is category `pdf` but picks images, so category would send it to the wrong folder. If a future tool's picker doesn't match its category, follow the picker.
 
-A kind used for the first time falls back to the last directory picked anywhere. A remembered path is checked with the `directory_exists` command before it reaches the dialog — drives get unplugged and folders deleted between sessions.
+A slot used for the first time falls back to `any`, the last directory picked anywhere.
 
 Both halves live in `system.ts`, so a new tool inherits this by calling an existing picker.
+
+---
+
+## `pdf` and `image` share one directory slot
+
+They are the two halves of one round trip — split a PDF into pages, edit the pages, combine them back — so they map to a single `document` slot and the more recent pick wins for both.
+
+Kept apart, the second half of that trip always misses: Images → PDF opens wherever images were last touched, which can be weeks old and unrelated, instead of beside the PDF just split. Shared, it opens on the PDF's folder, one click from the pages.
+
+**The known cost:** opening a PDF mid-photo-session moves the image picker to the PDF's folder. That is the extension-filter problem the entry above rejects, in miniature — accepted here because the slot follows whichever half was touched last, so a run of image-only work keeps pointing at images. Audio and video stay separate; nothing round-trips between them and the document pair.
+
+If this trade ever stops paying, the better fix is **remembering each tool's output directory**, not re-splitting the slot — the round trip's real target is where PDF → Images *wrote* the pages, which nothing records today. Backlogged.
+
+Dropping the old `pdf` / `image` entries did **not** bump `SETTINGS_VERSION`: the per-field sanitizers absorb a removed field, `document` starts empty, and `any` covers the next pick. Bumping would have discarded every unrelated preference to save two paths.
+
+---
+
+## A vanished remembered directory climbs to its nearest surviving ancestor
+
+A remembered path is checked with the `directory_exists` command before it reaches the dialog — drives get unplugged and folders get deleted between sessions. When every candidate has vanished, `defaultPathFor` walks up from the best one via [`ancestorsOf`](../src/lib/lastDirectory.ts) and opens at the first ancestor that still exists.
+
+Passing `undefined` instead is worse than it looks: it surrenders to the OS default, which on GTK is the **"Recent files"** view rather than any folder, so a deleted export folder drops the user somewhere with no path context at all. The nearest surviving ancestor is usually one level up and keeps them where they were working.
+
+Order matters: every candidate is tried as-is *before* any of them is climbed, so a surviving second choice beats an ancestor of the first. The walk stops below the filesystem root — a dialog at `/` is no better than the OS default, and a bare `C:` on Windows is drive-relative rather than a directory.
 
 ---
 

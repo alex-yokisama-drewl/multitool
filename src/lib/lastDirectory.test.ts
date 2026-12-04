@@ -5,7 +5,11 @@ const mocks = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: mocks.invoke }));
 
 import { hydratePrefs, resetPrefsForTest } from "./prefs";
-import { directoryCandidates, rememberDirectory } from "./lastDirectory";
+import {
+  ancestorsOf,
+  directoryCandidates,
+  rememberDirectory,
+} from "./lastDirectory";
 
 async function hydrateWith(entries: Record<string, unknown>) {
   mocks.invoke.mockImplementation((command: string) =>
@@ -29,7 +33,10 @@ describe("directoryCandidates", () => {
 
   it("prefers the kind's own directory over the global fallback", async () => {
     await hydrateWith({
-      "app:last-directory": { image: "/home/a/photos", any: "/home/a/videos" },
+      "app:last-directory": {
+        document: "/home/a/photos",
+        any: "/home/a/videos",
+      },
     });
     expect(directoryCandidates("image")).toEqual([
       "/home/a/photos",
@@ -51,7 +58,7 @@ describe("directoryCandidates", () => {
 
   it("drops a value a corrupt document left as the wrong type", async () => {
     await hydrateWith({
-      "app:last-directory": { image: 42, any: "/home/a/ok" },
+      "app:last-directory": { document: 42, any: "/home/a/ok" },
     });
     expect(directoryCandidates("image")).toEqual(["/home/a/ok"]);
   });
@@ -100,5 +107,64 @@ describe("rememberDirectory", () => {
     rememberDirectory("image", "shot.png");
 
     expect(directoryCandidates("image")).toEqual([]);
+  });
+
+  it("shares one directory between pdf and image", async () => {
+    await hydrateWith({});
+    rememberDirectory("pdf", "/home/a/reports/q3.pdf");
+
+    // The round trip this exists for: split a PDF, then combine the pages
+    // back. Images → PDF lands beside the PDF instead of wherever images
+    // were last touched.
+    expect(directoryCandidates("image")).toEqual(["/home/a/reports"]);
+  });
+
+  it("lets the newer of a pdf / image pick win for both", async () => {
+    await hydrateWith({});
+    rememberDirectory("image", "/home/a/photos/shot.png");
+    rememberDirectory("pdf", "/home/a/reports/q3.pdf");
+
+    expect(directoryCandidates("image")).toEqual(["/home/a/reports"]);
+    expect(directoryCandidates("pdf")).toEqual(["/home/a/reports"]);
+  });
+
+  it("keeps the document slot clear of audio and video picks", async () => {
+    await hydrateWith({});
+    rememberDirectory("image", "/home/a/photos/shot.png");
+    rememberDirectory("video", "/home/a/clips/take.mp4");
+
+    // `any` trails the video pick, but the document slot still points at
+    // the images — nothing round-trips between those kinds.
+    expect(directoryCandidates("pdf")).toEqual([
+      "/home/a/photos",
+      "/home/a/clips",
+    ]);
+  });
+});
+
+describe("ancestorsOf", () => {
+  it("climbs to the root, nearest first, without naming the root", () => {
+    expect(ancestorsOf("/home/a/work/pages")).toEqual([
+      "/home/a/work",
+      "/home/a",
+      "/home",
+    ]);
+  });
+
+  it("climbs Windows paths without naming the drive", () => {
+    expect(ancestorsOf("C:\\Users\\a\\Photos\\raw")).toEqual([
+      "C:\\Users\\a\\Photos",
+      "C:\\Users\\a",
+      "C:\\Users",
+    ]);
+  });
+
+  it("offers nothing above a directory sitting at the root", () => {
+    expect(ancestorsOf("/home")).toEqual([]);
+    expect(ancestorsOf("/")).toEqual([]);
+  });
+
+  it("offers nothing for a path with no directory part", () => {
+    expect(ancestorsOf("shot.png")).toEqual([]);
   });
 });
