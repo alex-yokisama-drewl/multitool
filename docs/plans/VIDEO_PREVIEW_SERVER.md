@@ -61,8 +61,8 @@ safe budget).
 | # | Scope | State |
 | --- | --- | --- |
 | 1 | `multitool-core`: pure range parsing + response head building, unit-tested | done `a803226` |
-| 2 | shell: `preview_server` module, publish/unpublish wired into `prepare_preview_proxy` / cleanup | done — SHA below |
-| 3 | frontend: both video tools stream from the served URL; drop fetch + blob | pending |
+| 2 | shell: `preview_server` module, publish/unpublish wired into `prepare_preview_proxy` / cleanup | done `cf10cef` |
+| 3 | frontend: both video tools stream from the served URL; drop fetch + blob | done — SHA below |
 | 4 | docs: DECISIONS entry, CLAUDE.md network rule scoped to outbound, drop this doc | pending |
 
 ## Gotchas found
@@ -75,6 +75,14 @@ safe budget).
 - Shell-crate tests don't run in CI, so `preview_server` itself is covered
   end-to-end by hand plus the core-side range tests; keep any new pure logic
   on the core side.
+- `videoAssetUrl` is gone: dropping the blob left nothing using it. Image and
+  audio previews keep their own asset-URL wrappers.
+- The e2e browser is plain Chromium with no loopback server behind it, so the
+  `preparePreviewProxy` mock returns a tiny `data:` URL as `preview_url`.
+- **Verified against the reported file** (96MB / 125s OBS capture) in
+  `pnpm tauri dev`: streams from `http://127.0.0.1:<port>/…`, `duration` and
+  `seekable` both 125.433, timeupdates advance continuously instead of jumping,
+  and a seek to 100s lands at 101.93 and keeps playing.
 
 ## Open
 

@@ -3,8 +3,8 @@ import { expect, test } from "@playwright/test";
 // Happy-path smoke for the Video Compress tool. Wrappers at `src/lib/`
 // are aliased to `tests/e2e/mocks/` (vite.config.ts → e2eAliases):
 // pickVideoFile returns a canned path; probeVideoDuration returns
-// 12_000 ms; preparePreviewProxy resolves a fake proxy path
-// (videoAssetUrl returns a tiny data: URL so the blob fetch succeeds);
+// 12_000 ms; preparePreviewProxy resolves a fake proxy path plus a tiny
+// data: URL to stand in for the loopback preview server;
 // compressVideo resolves after ~30 ms with `{stem}_compressed.{ext}`.
 // Failure paths are unit-covered in VideoCompress.test.tsx.
 

@@ -42,6 +42,11 @@ export interface ProxyProgress {
 }
 export interface ProxyResult {
   proxy_path: string;
+  // Loopback URL to play the proxy from. `proxy_path` stays the handle for
+  // cleanup; this is what goes into `<video src>`. See DECISIONS -> "Video
+  // preview streams over a loopback HTTP server" for why the webview can't
+  // reach the file any other way.
+  preview_url: string;
 }
 
 // Mirrors the shell's `DurationResult`.

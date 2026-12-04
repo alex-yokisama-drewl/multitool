@@ -5,7 +5,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const {
   pickVideoFileMock,
   revealInFolderMock,
-  videoAssetUrlMock,
   trimVideoMock,
   preparePreviewProxyMock,
   probeVideoDurationMock,
@@ -14,7 +13,6 @@ const {
 } = vi.hoisted(() => ({
   pickVideoFileMock: vi.fn(),
   revealInFolderMock: vi.fn(),
-  videoAssetUrlMock: vi.fn(),
   trimVideoMock: vi.fn(),
   preparePreviewProxyMock: vi.fn(),
   probeVideoDurationMock: vi.fn(),
@@ -25,7 +23,6 @@ const {
 vi.mock("@/lib/system", () => ({
   pickVideoFile: pickVideoFileMock,
   revealInFolder: revealInFolderMock,
-  videoAssetUrl: videoAssetUrlMock,
 }));
 vi.mock("@/lib/tools/videoTrimmer", () => ({
   trimVideo: trimVideoMock,
@@ -38,9 +35,7 @@ vi.mock("@/lib/tools/videoTrimmer", () => ({
 import { VideoTrimmer } from "./VideoTrimmer";
 
 const PROXY = "/tmp/multitool-preview-x.webm";
-
-let fetchMock: ReturnType<typeof vi.fn>;
-let createObjectURLMock: ReturnType<typeof vi.fn>;
+const PREVIEW_URL = "http://127.0.0.1:1234/multitool-preview-x.webm";
 
 function renderTool() {
   return render(
@@ -53,34 +48,17 @@ function renderTool() {
 beforeEach(() => {
   pickVideoFileMock.mockReset();
   revealInFolderMock.mockReset().mockResolvedValue(undefined);
-  videoAssetUrlMock
-    .mockReset()
-    .mockImplementation((p: string) => `asset://${p}`);
   trimVideoMock.mockReset();
-  preparePreviewProxyMock.mockReset().mockResolvedValue({ proxy_path: PROXY });
+  preparePreviewProxyMock
+    .mockReset()
+    .mockResolvedValue({ proxy_path: PROXY, preview_url: PREVIEW_URL });
   probeVideoDurationMock.mockReset().mockResolvedValue({ duration_ms: 10_000 });
   cleanupPreviewProxyMock.mockReset().mockResolvedValue(undefined);
   cleanupStaleProxiesMock.mockReset().mockResolvedValue(undefined);
-
-  // The preview path fetches the proxy bytes and plays them from an object
-  // URL — stub both (jsdom implements neither usefully). Captured in vars
-  // so assertions don't reference the globals directly (unbound-method).
-  fetchMock = vi.fn().mockResolvedValue({
-    ok: true,
-    status: 200,
-    arrayBuffer: () => Promise.resolve(new ArrayBuffer(8)),
-  });
-  createObjectURLMock = vi.fn(() => "blob:preview");
-  vi.stubGlobal("fetch", fetchMock);
-  vi.stubGlobal("URL", {
-    ...URL,
-    createObjectURL: createObjectURLMock,
-    revokeObjectURL: vi.fn(),
-  });
 });
 
 /// Pick a file and land in the picked view (every pick transcodes a proxy
-/// and plays it from a blob URL).
+/// and streams it from the loopback preview server).
 async function pick(path = "/tmp/clip.mp4") {
   pickVideoFileMock.mockResolvedValueOnce(path);
   fireEvent.click(screen.getByRole("button", { name: /select video file/i }));
@@ -95,7 +73,7 @@ describe("VideoTrimmer", () => {
     ).toBeInTheDocument();
   });
 
-  it("transcodes a preview proxy and plays it from an object URL", async () => {
+  it("transcodes a preview proxy and streams it from the served URL", async () => {
     renderTool();
     await pick("/tmp/movie.mkv");
 
@@ -109,10 +87,12 @@ describe("VideoTrimmer", () => {
     ];
     expect(proxySource).toBe("/tmp/movie.mkv");
     expect(typeof proxyHooks.onProgress).toBe("function");
-    // Proxy bytes are fetched via the asset URL, then played from a blob.
-    expect(videoAssetUrlMock).toHaveBeenCalledWith(PROXY);
-    expect(fetchMock).toHaveBeenCalledWith(`asset://${PROXY}`);
-    expect(createObjectURLMock).toHaveBeenCalledTimes(1);
+    // The player streams the served URL straight from the loopback server;
+    // nothing is fetched into a blob (WebKitGTK stalls above ~2.4MB).
+    expect(screen.getByTestId("preview-video")).toHaveAttribute(
+      "src",
+      PREVIEW_URL,
+    );
     // Duration rendered from the probe (header line).
     expect(screen.getByText(/Duration 00:10\.000/)).toBeInTheDocument();
     // Default markers span the whole clip.
