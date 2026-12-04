@@ -72,6 +72,7 @@ If a request conflicts with ARCHITECTURE, surface the conflict rather than silen
 All `pnpm` commands run from the repo root; all `cargo` commands run from `src-tauri/`.
 
 - **Dev / build:** `pnpm tauri dev` · `pnpm tauri build --no-bundle` (compile-only) · `pnpm tauri build` (full bundle)
+  - From a terminal inside the **VS Code snap**, `pnpm tauri dev` dies on a core20 glibc symbol error. Run `env -u GTK_PATH -u GIO_MODULE_DIR pnpm tauri dev` (see [DECISIONS.md](docs/DECISIONS.md) → "de-snapped environment").
 - **Frontend gates:** `pnpm lint` · `pnpm typecheck` · `pnpm format:check` · `pnpm test` · `pnpm test:coverage` · `pnpm test:e2e`
 - **Rust gates:** `cargo fmt --all --check` · `cargo clippy --workspace --all-targets -- -D warnings` · `cargo test -p multitool-core --all-targets` · `cargo llvm-cov --summary-only -p multitool-core`
 - **Hooks:** `pnpm exec lefthook run pre-commit` · `pnpm exec lefthook run pre-push`

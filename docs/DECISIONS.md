@@ -6,6 +6,30 @@ Choices, caveats, and recipes that affect future work — patterns we must keep 
 
 ---
 
+## `pnpm tauri dev` needs a de-snapped environment under the VS Code snap
+
+A terminal inside the VS Code **snap** (`SNAP_NAME=code`) exports GTK and GIO module paths that point into the snap's own runtime. Those modules link against core20's glibc, so the loader pulls `/snap/core20/current/lib/x86_64-linux-gnu/libpthread.so.0` alongside the system glibc and the app dies before it draws a frame:
+
+```
+symbol lookup error: /snap/core20/.../libpthread.so.0:
+undefined symbol: __libc_pthread_init, version GLIBC_PRIVATE
+```
+
+Two variables carry it, and both have to go — clearing only the first moves the crash rather than fixing it:
+
+| Variable | Points at | Kills |
+| --- | --- | --- |
+| `GTK_PATH` | the snap's `gtk-3.0` module dir | the main process, at startup |
+| `GIO_MODULE_DIR` | the snap's cached GIO modules | `WebKitNetworkProcess`, which loads `libgiognutls.so` from there |
+
+```
+env -u GTK_PATH -u GIO_MODULE_DIR pnpm tauri dev
+```
+
+A leftover `Failed to load module "canberra-gtk-module"` warning is harmless. Running from a terminal outside the snap avoids the whole thing, which is why this doesn't reproduce for everyone and isn't worth a committed wrapper script. Nothing in the repo causes it, so no code change makes it go away.
+
+---
+
 ## Settings memory: hand-rolled JSON document, frontend-owned schemas
 
 User settings (last-used directory, remembered tool options) persist in a versioned JSON document in Tauri's app-config dir. Two commands — [`load_settings` / `save_settings`](../src-tauri/src/settings/mod.rs) — over pure logic in [`multitool_core::settings`](../src-tauri/multitool-core/src/settings.rs); the app-config path resolves through [`crate::fs::settings_path`](../src-tauri/src/fs/mod.rs), the first helper that module earned.
