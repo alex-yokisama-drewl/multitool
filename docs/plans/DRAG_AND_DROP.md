@@ -69,7 +69,7 @@ alternative, rejected as less forgiving than the situation warrants.
 | 1 | `fileSources.ts`: name the per-picker `FileSource` triples, pickers consume them | done `298fb89` |
 | 2 | `src/lib/fileDrop.ts` + unit tests | done `2147afc` |
 | 3 | Wire the single-input tools | done `1d05d04` |
-| 4 | Wire the staging tools | pending |
+| 4 | Wire the staging tools | done `b8fee8d` |
 | 5 | e2e happy path + docs (DECISIONS entry, drop BACKLOG item, drop this doc) | pending |
 
 ## Gotchas found
@@ -98,9 +98,11 @@ alternative, rejected as less forgiving than the situation warrants.
   registration when `__TAURI_INTERNALS__` is absent — correct on its own terms
   (dropping is an OS facility) and it spared twelve component tests, plus
   every future tool's, from needing a mock. Its own suite stubs the marker.
-- `src/lib/fileSources.ts` being imported by tools surfaced an incomplete
-  `@/lib/imageFormats` mock in the Image Resize test — `RASTER_IMAGE` reads
-  its list from there.
+- **Importing `@/lib/fileSources` pulls `rasterImageExtensions` in
+  transitively**, even for a tool whose source never uses it. Any component
+  test that mocks `@/lib/imageFormats` must export it or the tool fails to
+  render. Bit Image Resize and Image Format Converter; worth a row in
+  ADDING_A_TOOL's test table.
 
 ## Open
 
