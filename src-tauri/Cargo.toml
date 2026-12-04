@@ -13,7 +13,7 @@ members = [".", "multitool-core"]
 
 [package]
 name = "multitool"
-version = "0.3.0"
+version = "0.4.0"
 description = "Cross-platform offline multitool desktop app"
 authors = ["Alex Yokisama <alex@drewl.com>"]
 edition = "2021"

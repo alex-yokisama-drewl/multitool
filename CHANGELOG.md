@@ -2,6 +2,50 @@
 
 All notable changes to this project follow [Semantic Versioning](https://semver.org/) and are sourced from Conventional Commit history.
 
+## [0.4.0] - 2026-12-04
+
+### Bug fixes
+
+- **audio:** Satisfy clippy::byte_char_slices on the FLAC magic constant
+- **video:** Stream the preview from the loopback server, not a blob URL
+
+### Chores
+
+- **settings:** Ship — drop working doc
+
+### Documentation
+
+- **settings:** Working doc + backlog entry for B&W normalizer
+- **settings:** Flip commits 1-5 done
+- **settings:** DECISIONS entries + ARCHITECTURE/ADDING_A_TOOL updates
+- **settings:** Close the gaps a fresh session would hit
+- **dev:** Record the VS Code snap workaround for pnpm tauri dev
+- **video:** Record the loopback preview server and scope the network rule
+- **backlog:** Correct the video-thumbnail path, demote output-dir memory
+- **drag-drop:** Flip commit 4 done
+
+### Features
+
+- **settings:** Versioned JSON settings store in multitool-core
+- **settings:** Load/save Tauri commands + app-config path resolution
+- **settings:** Frontend prefs store + IPC wrapper
+- **settings:** Remember last directory per picker media kind
+- **settings:** Persist tool options
+- **settings:** Share pdf/image directory memory, fall back up the tree
+- **preview:** Pure HTTP range parsing in multitool-core
+- **preview:** Serve video preview proxies over a loopback HTTP server
+- **input:** Drag-and-drop hook for tool screens
+- **input:** Accept dropped files in the single-input tools
+- **input:** Accept dropped files in the staging tools
+
+### Refactoring
+
+- **input:** Name each tool's file source as data
+
+### Tests
+
+- **settings:** E2e coverage for remembered options
+- **input:** E2e coverage for dropped files, plus docs
 ## [0.3.0] - 2026-05-31
 
 ### Bug fixes
