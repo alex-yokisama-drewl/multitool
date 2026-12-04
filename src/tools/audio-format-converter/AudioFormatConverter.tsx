@@ -8,6 +8,8 @@ import { pickConvertibleAudio, revealInFolder } from "@/lib/system";
 import { convertAudioFormat } from "@/lib/tools/audioFormatConverter";
 import { prefs } from "./prefs";
 import { fileName } from "@/lib/utils";
+import { CONVERTIBLE_AUDIO } from "@/lib/fileSources";
+import { FileDropTarget } from "@/components/FileDropTarget";
 import type {
   AppErrorEnvelope,
   ChannelMode,
@@ -62,10 +64,15 @@ export function AudioFormatConverter() {
   // Each picker confirmation REPLACES the staged list (per the brief —
   // "Allow batch upload, but don't append to batch, replace instead").
   // Cancelling the picker (null) leaves the current batch untouched.
+  // One entry point for both input routes — the picker and a drop must stage
+  // the batch identically.
+  const accept = (picked: string[]) => {
+    setState({ kind: "staging", paths: picked });
+  };
+
   const pickAudio = async () => {
     const picked = await pickConvertibleAudio();
-    if (!picked) return;
-    setState({ kind: "staging", paths: picked });
+    if (picked) accept(picked);
   };
 
   const removePath = (path: string) => {
@@ -142,6 +149,11 @@ export function AudioFormatConverter() {
           Convert one or more audio files to WAV, FLAC, MP3, or OGG Vorbis.
         </p>
       </header>
+
+      <FileDropTarget
+        source={CONVERTIBLE_AUDIO}
+        onFiles={(paths) => void accept(paths)}
+      />
 
       {state.kind === "idle" && (
         <Button onClick={() => void pickAudio()}>Select audio files</Button>

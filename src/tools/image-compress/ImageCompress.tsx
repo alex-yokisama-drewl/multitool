@@ -12,6 +12,8 @@ import {
 import { compressImages } from "@/lib/tools/imageCompress";
 import { prefs } from "./prefs";
 import { fileName, fileStem, formatBytes } from "@/lib/utils";
+import { CONVERTIBLE_IMAGES } from "@/lib/fileSources";
+import { FileDropTarget } from "@/components/FileDropTarget";
 import type {
   AppErrorEnvelope,
   CompressedFile,
@@ -140,9 +142,9 @@ export function ImageCompress() {
   // Single-batch flow: each picker confirmation REPLACES the staged list,
   // same shape as the format converter. Cancelling the picker leaves the
   // current batch untouched.
-  const pickImages = async () => {
-    const picked = await pickConvertibleImages();
-    if (!picked) return;
+  // One entry point for both input routes — the picker and a drop must stage
+  // the batch identically.
+  const accept = async (picked: string[]) => {
     // Grant per-path asset-protocol scope so the thumbnail tiles can
     // resolve via `convertFileSrc`. Same dynamic-per-pick policy as the
     // format converter (DECISIONS → "Asset protocol scope").
@@ -168,6 +170,11 @@ export function ImageCompress() {
         });
       }),
     );
+  };
+
+  const pickImages = async () => {
+    const picked = await pickConvertibleImages();
+    if (picked) await accept(picked);
   };
 
   const removePath = (path: string) => {
@@ -227,6 +234,11 @@ export function ImageCompress() {
           <code>{"{stem}_compressed.{ext}"}</code>.
         </p>
       </header>
+
+      <FileDropTarget
+        source={CONVERTIBLE_IMAGES}
+        onFiles={(paths) => void accept(paths)}
+      />
 
       {state.kind === "idle" && (
         <div className="space-y-3">
