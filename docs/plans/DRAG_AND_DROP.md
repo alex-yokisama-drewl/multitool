@@ -37,18 +37,19 @@ target read the same one.
 
 ## Open decisions
 
-**Acceptance.** Picker filters are advisory — the OS dialog still offers "All
-files" and Rust re-validates, which is how an exotic-but-supported container
-gets through. A drop has no such escape hatch, so the extension gate is the
-only gate. Proposed: gate on the tool's extension list, ignore non-matching
-files in a multi-file drop, and for a drop where *nothing* matches say so
-rather than handing Rust a file it will reject with a worse message. The
-picker keeps the All-files route for exotic cases.
+**Acceptance: no extension gate.** Decided against filtering drops by the
+tool's extension list. The picker's filters are advisory — the OS dialog
+offers "All files" and Rust re-validates by attempting a decode — so a user
+can already hand any file to any tool through the picker. Gating the drop
+would make the two routes disagree about the same file, and the honest decode
+error the tool already produces beats a second, different rejection rule
+(@alex-yokisama-drewl, 2026-12-04). `FileSource.extensions` is therefore used
+by the picker only; the drop path reads `kind` and `multiple`.
 
-**Multiple files on a single-input tool.** Trimmer, crop, compress-video and
-PDF→Images take one file. Proposed: refuse the drop with a short message
-rather than silently taking the first — silently picking one of several is the
-kind of surprise this project avoids elsewhere.
+**Multiple files on a single-input tool: take the first and say so.** A short
+notice names the count and the file used, so nothing is discarded silently
+(@alex-yokisama-drewl, 2026-12-04). Refusing the drop outright was the
+alternative, rejected as less forgiving than the situation warrants.
 
 ## Shape
 
@@ -65,8 +66,8 @@ kind of surprise this project avoids elsewhere.
 
 | # | Scope | State |
 | --- | --- | --- |
-| 1 | `fileSources.ts`: name the per-picker `FileSource` triples, pickers consume them | done — SHA below |
-| 2 | `src/lib/fileDrop.ts` + unit tests for the gate | pending |
+| 1 | `fileSources.ts`: name the per-picker `FileSource` triples, pickers consume them | done `298fb89` |
+| 2 | `src/lib/fileDrop.ts` + unit tests | done — SHA below |
 | 3 | Wire the single-input tools | pending |
 | 4 | Wire the staging tools | pending |
 | 5 | e2e happy path + docs (DECISIONS entry, drop BACKLOG item, drop this doc) | pending |
@@ -86,9 +87,12 @@ kind of surprise this project avoids elsewhere.
   `retries: 0`. Likely the write debounce the DECISIONS entry warns about.
   Out of scope here; worth raising separately.
 
+- **No async gate needed after all.** Dropping the extension filter removed
+  the one case that would have forced it — `rasterImageExtensions()` is
+  resolved from Rust, so an extension gate would have made the drop handler
+  async for every tool.
+
 ## Open
 
-- `rasterImageExtensions()` is fetched from Rust, so one `FileSource` resolves
-  its extensions asynchronously. The hook has to handle an async gate.
 - Verify `onDragDropEvent` needs nothing beyond `core:default` in
   [capabilities](../../src-tauri/capabilities/); `dragDropEnabled` defaults on.
