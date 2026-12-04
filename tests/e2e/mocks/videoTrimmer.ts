@@ -43,7 +43,14 @@ export async function preparePreviewProxy(
     // eslint-disable-next-line @typescript-eslint/only-throw-error
     throw { kind: "Cancelled", message: "operation cancelled" };
   }
-  return { proxy_path: `${MOCK_OUTPUT_DIR}/multitool-preview-e2e.webm` };
+  return {
+    proxy_path: `${MOCK_OUTPUT_DIR}/multitool-preview-e2e.webm`,
+    // A tiny `data:` URL stands in for the loopback server: the e2e browser
+    // is plain Chromium with no server behind it, so a 127.0.0.1 port would
+    // just stall the player. The `<video>` won't decode this, but the
+    // happy-path specs drive the trim/compress flow, not playback.
+    preview_url: "data:video/webm;base64,AAAA",
+  };
 }
 
 export async function trimVideo(

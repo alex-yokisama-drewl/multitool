@@ -4,7 +4,7 @@ import { Pause, Play, Volume2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { TimeInput } from "@/components/TimeInput";
-import { pickVideoFile, revealInFolder, videoAssetUrl } from "@/lib/system";
+import { pickVideoFile, revealInFolder } from "@/lib/system";
 import { formatMs } from "@/lib/time";
 import {
   cleanupPreviewProxy,
@@ -65,17 +65,12 @@ export function VideoTrimmer() {
 
   const abortRef = useRef<AbortController | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  // The preview proxy temp file on disk + the object URL the player streams
-  // from. Both are tied to the current pick and torn down together on the
-  // next pick / reset / unmount.
+  // The preview proxy temp file on disk. The player streams it from the
+  // loopback server by URL, so there is nothing browser-side to revoke —
+  // cleanup is purely "tell Rust to stop serving it and delete it".
   const proxyRef = useRef<string | null>(null);
-  const blobUrlRef = useRef<string | null>(null);
 
   const teardownPreview = () => {
-    if (blobUrlRef.current) {
-      URL.revokeObjectURL(blobUrlRef.current);
-      blobUrlRef.current = null;
-    }
     const proxy = proxyRef.current;
     proxyRef.current = null;
     if (proxy) void cleanupPreviewProxy(proxy);
@@ -97,7 +92,6 @@ export function VideoTrimmer() {
   useEffect(() => {
     void cleanupStaleProxies();
     return () => {
-      if (blobUrlRef.current) URL.revokeObjectURL(blobUrlRef.current);
       const proxy = proxyRef.current;
       if (proxy) void cleanupPreviewProxy(proxy);
     };
@@ -125,7 +119,7 @@ export function VideoTrimmer() {
       const controller = new AbortController();
       abortRef.current = controller;
       setState({ kind: "preparing", path: picked, fraction: 0 });
-      const { proxy_path } = await preparePreviewProxy(picked, {
+      const { proxy_path, preview_url } = await preparePreviewProxy(picked, {
         signal: controller.signal,
         onProgress: (p) => {
           setState((prev) =>
@@ -137,23 +131,13 @@ export function VideoTrimmer() {
       });
       proxyRef.current = proxy_path;
 
-      const response = await fetch(videoAssetUrl(proxy_path));
-      if (!response.ok) {
-        throw new Error(`preview fetch failed (${response.status.toString()})`);
-      }
-      const bytes = await response.arrayBuffer();
-      const url = URL.createObjectURL(
-        new Blob([bytes], { type: "video/webm" }),
-      );
-      blobUrlRef.current = url;
-
       setStartMs(0);
       setEndMs(duration_ms);
       setCurrentMs(0);
       setState({
         kind: "picked",
         path: picked,
-        previewUrl: url,
+        previewUrl: preview_url,
         durationMs: duration_ms,
       });
     } catch (err) {
@@ -363,6 +347,7 @@ export function VideoTrimmer() {
               letterboxes rather than stretches. */}
           <video
             ref={videoRef}
+            data-testid="preview-video"
             src={state.previewUrl}
             playsInline
             preload="auto"

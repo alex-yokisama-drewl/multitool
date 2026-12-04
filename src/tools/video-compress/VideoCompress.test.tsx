@@ -5,7 +5,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const {
   pickVideoFileMock,
   revealInFolderMock,
-  videoAssetUrlMock,
   compressVideoMock,
   preparePreviewProxyMock,
   probeVideoDurationMock,
@@ -14,7 +13,6 @@ const {
 } = vi.hoisted(() => ({
   pickVideoFileMock: vi.fn(),
   revealInFolderMock: vi.fn(),
-  videoAssetUrlMock: vi.fn(),
   compressVideoMock: vi.fn(),
   preparePreviewProxyMock: vi.fn(),
   probeVideoDurationMock: vi.fn(),
@@ -25,7 +23,6 @@ const {
 vi.mock("@/lib/system", () => ({
   pickVideoFile: pickVideoFileMock,
   revealInFolder: revealInFolderMock,
-  videoAssetUrl: videoAssetUrlMock,
 }));
 // Preview-proxy + duration-probe wrappers live in videoTrimmer.ts.
 vi.mock("@/lib/tools/videoTrimmer", () => ({
@@ -41,9 +38,7 @@ vi.mock("@/lib/tools/videoCompress", () => ({
 import { VideoCompress } from "./VideoCompress";
 
 const PROXY = "/tmp/multitool-preview-x.webm";
-
-let fetchMock: ReturnType<typeof vi.fn>;
-let createObjectURLMock: ReturnType<typeof vi.fn>;
+const PREVIEW_URL = "http://127.0.0.1:1234/multitool-preview-x.webm";
 
 function renderTool() {
   return render(
@@ -56,27 +51,13 @@ function renderTool() {
 beforeEach(() => {
   pickVideoFileMock.mockReset();
   revealInFolderMock.mockReset().mockResolvedValue(undefined);
-  videoAssetUrlMock
-    .mockReset()
-    .mockImplementation((p: string) => `asset://${p}`);
   compressVideoMock.mockReset();
-  preparePreviewProxyMock.mockReset().mockResolvedValue({ proxy_path: PROXY });
+  preparePreviewProxyMock
+    .mockReset()
+    .mockResolvedValue({ proxy_path: PROXY, preview_url: PREVIEW_URL });
   probeVideoDurationMock.mockReset().mockResolvedValue({ duration_ms: 10_000 });
   cleanupPreviewProxyMock.mockReset().mockResolvedValue(undefined);
   cleanupStaleProxiesMock.mockReset().mockResolvedValue(undefined);
-
-  fetchMock = vi.fn().mockResolvedValue({
-    ok: true,
-    status: 200,
-    arrayBuffer: () => Promise.resolve(new ArrayBuffer(8)),
-  });
-  createObjectURLMock = vi.fn(() => "blob:preview");
-  vi.stubGlobal("fetch", fetchMock);
-  vi.stubGlobal("URL", {
-    ...URL,
-    createObjectURL: createObjectURLMock,
-    revokeObjectURL: vi.fn(),
-  });
 });
 
 /// Pick a file and land in the picked view.
